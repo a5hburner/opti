@@ -1,0 +1,50 @@
+# Opti
+
+A native macOS cleaner and performance monitor (SwiftUI, Swift Package Manager).
+
+## Download
+
+**[Download the latest Opti.zip](../../releases/latest)**
+
+Requirements: a Mac with Apple silicon (M1 or newer) running macOS 14 Sonoma or later.
+
+1. Unzip `Opti.zip` and drag **Opti** into your **Applications** folder.
+2. Open it. The first time, macOS says it can't verify the app, because Opti isn't signed with an Apple Developer ID yet. Click **Done**.
+3. Open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to the Opti message, and confirm.
+
+After that it opens normally.
+
+## Features
+
+| Screen | What it does |
+|---|---|
+| **System Junk** | Finds app caches, logs, browser caches, Xcode leftovers, device backups; shows Trash size |
+| **Large & Old Files** | Finds big files in your home folder, filtered by size, last-opened age and kind |
+| **Uninstaller** | Removes an app plus its leftovers in `~/Library` (support files, caches, prefs, containers…) |
+| **Performance** | Live CPU, memory, disk, memory pressure and swap, temperature, disk and network activity, top processes (quit / force quit your own) |
+| **Speed Up** | Maintenance tasks (flush DNS, free memory, rebuild Open With, clear Quick Look and font caches, thin Time Machine snapshots, reindex Spotlight) and startup items (open at login, user and system-wide background items) |
+| **Protection** | Shows whether Gatekeeper, XProtect, the firewall, FileVault and System Integrity Protection are on, and how to fix any that aren't |
+
+Every removal lets you choose **Move to Trash** (default, reversible) or **Delete Permanently**, always asks first,
+and is logged to `~/Library/Logs/Opti/removals.log`. Tasks that need administrator rights use macOS's own password
+prompt; Opti never sees your password.
+
+## Build & run
+
+```bash
+scripts/build_app.sh      # → build/Opti.app
+open build/Opti.app
+swift test                # unit tests
+```
+
+Only Command Line Tools are required. Note: the `@State` macro needs full Xcode, so views use the
+`State` type directly (`State(initialValue:)` + `.wrappedValue` / `.projectedValue`).
+
+## Safety
+All deletes go through `Sources/OptiCore/Remover.swift`, which checks `SafetyRules.swift`:
+only paths inside your home folder or `/Applications`, never system folders, Keychains, Mail, Messages,
+iCloud Drive, Photos, `.ssh`, standard home folders themselves, Apple apps, or anything a symlink points outside of.
+
+## Full Disk Access
+Some locations (Safari cache, Trash, some containers) need Full Disk Access. Opti shows a banner with a
+button to the right Privacy pane; add Opti there and relaunch.
