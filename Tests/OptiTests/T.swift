@@ -280,3 +280,98 @@ final class FakeHome {
         #expect(n.received > 0)
     }
 }
+
+@Suite struct UpdaterTests {
+    @Test func versionComparison() {
+        #expect(UpdateChecker.isNewer("10.4.6", than: "10.4.4"))
+        #expect(UpdateChecker.isNewer("10.4.10", than: "10.4.9"))
+        #expect(!UpdateChecker.isNewer("2.0", than: "2"))
+        #expect(!UpdateChecker.isNewer("16.115.3", than: "16.115.3"))
+        #expect(UpdateChecker.isNewer("1.2.1", than: "1.2"))
+    }
+
+    @Test func parsesAppcastAndSkipsBetaChannel() {
+        let xml = """
+        <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+          <item><title>1.4</title><sparkle:version>140</sparkle:version><sparkle:shortVersionString>1.4</sparkle:shortVersionString>
+            <enclosure url="https://example.com/App-1.4.zip" length="1"/></item>
+          <item><title>1.5</title><enclosure url="https://example.com/App-1.5.zip" sparkle:version="150" sparkle:shortVersionString="1.5"/>
+            <sparkle:releaseNotesLink>https://example.com/notes</sparkle:releaseNotesLink><sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion></item>
+          <item><title>2.0 beta</title><sparkle:channel>beta</sparkle:channel><enclosure url="https://example.com/beta.zip" sparkle:version="200" sparkle:shortVersionString="2.0b1"/></item>
+        </channel></rss>
+        """
+        let items = UpdateChecker.parseAppcast(Data(xml.utf8))
+        #expect(items.count == 3)
+        let latest = UpdateChecker.latest(in: items)
+        #expect(latest?.shortVersion == "1.5")
+        #expect(latest?.downloadURL == "https://example.com/App-1.5.zip")
+        #expect(latest?.notesURL == "https://example.com/notes")
+        #expect(latest?.minimumOS == "13.0")
+    }
+
+    @Test func parsesStoreLookup() {
+        let json = #"{"resultCount":1,"results":[{"bundleId":"com.apple.iMovieApp","version":"10.4.6","trackId":408981434,"minimumOsVersion":"26.6","releaseNotes":"Fixes"}]}"#
+        let e = UpdateChecker.parseStoreLookup(Data(json.utf8))["com.apple.iMovieApp"]
+        #expect(e?.version == "10.4.6")
+        #expect(e?.trackID == 408981434)
+        #expect(e?.notes == "Fixes")
+    }
+
+    @Test func parsesSoftwareUpdateList() {
+        let out = """
+        Software Update Tool
+
+        Finding available software
+        Software Update found the following new or updated software:
+        * Label: macOS Tahoe 27.0.2-26A500
+        \tTitle: macOS Tahoe 27.0.2, Version: 27.0.2, Size: 1234567KiB, Recommended: YES, Action: restart,
+        * Label: Safari27.1
+        \tTitle: Safari, Version: 27.1, Size: 200000KiB, Recommended: YES,
+        """
+        #expect(UpdateChecker.parseSoftwareUpdate(out) == ["macOS Tahoe 27.0.2", "Safari 27.1"])
+        #expect(UpdateChecker.parseSoftwareUpdate("No new software available.").isEmpty)
+    }
+
+    @Test func classifiesBundles() throws {
+        let home = try FakeHome()
+        func app(_ name: String, info: [String: Any], extra: [String] = []) throws -> URL {
+            let url = home.url.appendingPathComponent("\(name).app")
+            let contents = url.appendingPathComponent("Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            try (info as NSDictionary).write(to: contents.appendingPathComponent("Info.plist"))
+            for e in extra {
+                let p = contents.appendingPathComponent(e)
+                try FileManager.default.createDirectory(at: p.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if e.hasSuffix(".framework") { try FileManager.default.createDirectory(at: p, withIntermediateDirectories: true) }
+                else { try Data().write(to: p) }
+            }
+            return url
+        }
+        let store = try app("Store", info: ["CFBundleIdentifier": "com.x.store"], extra: ["_MASReceipt/receipt"])
+        let sparkle = try app("Sparkly", info: ["CFBundleIdentifier": "com.x.sparkly", "SUFeedURL": "https://example.com/appcast.xml"])
+        let squirrel = try app("Electron", info: ["CFBundleIdentifier": "com.x.electron"], extra: ["Frameworks/Squirrel.framework"])
+        let plain = try app("Plain", info: ["CFBundleIdentifier": "com.x.plain"])
+
+        #expect(UpdateChecker.channel(for: store, bundleID: "com.x.store") == .appStore)
+        #expect(UpdateChecker.channel(for: sparkle, bundleID: "com.x.sparkly") == .sparkle(feed: URL(string: "https://example.com/appcast.xml")!))
+        #expect(UpdateChecker.channel(for: squirrel, bundleID: "com.x.electron") == .automatic("Updates itself when it's open"))
+        #expect(UpdateChecker.channel(for: plain, bundleID: "com.x.plain") == .unknown)
+        #expect(UpdateChecker.channel(for: plain, bundleID: "com.apple.Safari") == .automatic("Updated with macOS in Software Update"))
+        #expect(UpdateChecker.channel(for: plain, bundleID: "com.apple.Safari.WebApp.64E9D854") == .automatic("Web app saved from a browser. Always current"))
+    }
+
+    @Test func liveCheck() async {
+        let statuses = await UpdateChecker.check(AppInventory.list())
+        for s in statuses {
+            let state: String = switch s.state {
+            case .available(let o): "UPDATE \(s.app.version ?? "?") -> \(o.latest) [\(o.source.rawValue)]\(o.requiresMacOS.map { " needs macOS \($0)" } ?? "")"
+            case .upToDate(let src): "up to date [\(src.rawValue)]"
+            case .automatic(let why): "auto: \(why)"
+            case .unknown: "unknown"
+            case .failed(let why): "failed: \(why)"
+            }
+            print("updater: \(s.app.name) — \(state)")
+        }
+        #expect(!statuses.isEmpty)
+    }
+}

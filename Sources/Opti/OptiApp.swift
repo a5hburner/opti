@@ -29,6 +29,7 @@ enum Section: String, CaseIterable, Identifiable {
     case junk = "System Junk"
     case large = "Large & Old Files"
     case uninstaller = "Uninstaller"
+    case updater = "Updater"
     case performance = "Performance"
     case speed = "Speed Up"
     case protection = "Protection"
@@ -39,6 +40,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .junk: "sparkles"
         case .large: "doc.viewfinder"
         case .uninstaller: "trash.square"
+        case .updater: "arrow.down.app"
         case .performance: "gauge.with.dots.needle.67percent"
         case .speed: "bolt"
         case .protection: "checkmark.shield"
@@ -49,6 +51,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .junk: .teal
         case .large: .orange
         case .uninstaller: .pink
+        case .updater: .mint
         case .performance: .indigo
         case .speed: .orange
         case .protection: .green
@@ -62,6 +65,7 @@ final class AppModels {
     let junk = JunkModel()
     let large = LargeFilesModel()
     let apps = UninstallerModel()
+    let updater = UpdaterModel()
     let perf = PerformanceModel()
     let speed = SpeedModel()
     let protection = ProtectionModel()
@@ -89,6 +93,7 @@ struct RootView: View {
             case .junk: JunkView(model: models.junk)
             case .large: LargeFilesView(model: models.large)
             case .uninstaller: UninstallerView(model: models.apps)
+            case .updater: UpdaterView(model: models.updater)
             case .performance: PerformanceView(model: models.perf)
             case .speed: SpeedView(model: models.speed)
             case .protection: ProtectionView(model: models.protection)
