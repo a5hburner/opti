@@ -32,6 +32,7 @@ enum Section: String, CaseIterable, Identifiable {
     case updater = "Updater"
     case performance = "Performance"
     case speed = "Speed Up"
+    case toolbox = "Toolbox"
     case protection = "Protection"
     var id: String { rawValue }
 
@@ -43,6 +44,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .updater: "arrow.down.app"
         case .performance: "gauge.with.dots.needle.67percent"
         case .speed: "bolt"
+        case .toolbox: "wrench.and.screwdriver"
         case .protection: "checkmark.shield"
         }
     }
@@ -54,6 +56,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .updater: .mint
         case .performance: .indigo
         case .speed: .orange
+        case .toolbox: .cyan
         case .protection: .green
         }
     }
@@ -68,6 +71,7 @@ final class AppModels {
     let updater = UpdaterModel()
     let perf = PerformanceModel()
     let speed = SpeedModel()
+    let toolbox = ToolboxModel()
     let protection = ProtectionModel()
 }
 
@@ -96,6 +100,7 @@ struct RootView: View {
             case .updater: UpdaterView(model: models.updater)
             case .performance: PerformanceView(model: models.perf)
             case .speed: SpeedView(model: models.speed)
+            case .toolbox: ToolboxView(model: models.toolbox)
             case .protection: ProtectionView(model: models.protection)
             }
         }

@@ -24,6 +24,7 @@ After that it opens normally.
 | **Updater** | Finds newer versions of your App Store apps and apps with a Sparkle update feed, lists pending macOS updates, and shows which apps update themselves |
 | **Performance** | Live CPU, memory, disk, memory pressure and swap, temperature, disk and network activity, top processes (quit / force quit your own) |
 | **Speed Up** | Maintenance tasks (flush DNS, free memory, rebuild Open With, clear Quick Look and font caches, thin Time Machine snapshots, reindex Spotlight) and startup items (open at login, user and system-wide background items) |
+| **Toolbox** | 22 tools. Mac chores: Disk Map, Find Duplicates, Organize Downloads (with undo), Keep Awake, Hidden Settings. Video & audio: compress, convert, trim, video to GIF, extract and convert audio. Images: convert, compress, resize, remove location, remove background, make app icon. PDF: merge, images to PDF, split, compress, remove details. Results are saved as new files next to the originals |
 | **Protection** | Shows whether Gatekeeper, XProtect, the firewall, FileVault and System Integrity Protection are on, and how to fix any that aren't |
 
 Every removal lets you choose **Move to Trash** (default, reversible) or **Delete Permanently**, always asks first,
