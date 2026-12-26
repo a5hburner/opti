@@ -90,6 +90,8 @@ struct PerformanceView: View {
                     RateCard(title: "Network", tint: .blue, history: model.netHistory,
                              rows: [("arrow.down", "Download", model.netDown), ("arrow.up", "Upload", model.netUp)])
                 }
+                BalanceCard(model: AppModels.shared.balance)
+                HealthExtrasCards(model: AppModels.shared.healthExtras)
                 memoryBreakdown
                 processTable
                 Label("To manage what starts with your Mac, use Speed Up → Startup Items.", systemImage: "bolt")

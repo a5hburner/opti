@@ -365,9 +365,9 @@ struct OrganizerView: View {
 
 @MainActor @Observable
 final class KeepAwakeModel {
-    let awake = KeepAwake()
-    var isOn = false
-    var until: Date?
+    let awake = KeepAwake.shared
+    var isOn = KeepAwake.shared.isOn
+    var until: Date? = KeepAwake.shared.until
     var duration = "1 hour"
     var keepDisplayOn = true
     private var timer: Timer?
@@ -399,6 +399,10 @@ struct KeepAwakeView: View {
     @Bindable var model: KeepAwakeModel
 
     var body: some View {
+        content.onAppear { model.isOn = model.awake.isOn; model.until = model.awake.until }
+    }
+
+    var content: some View {
         VStack(spacing: 20) {
             Image(systemName: model.isOn ? "cup.and.saucer.fill" : "moon.zzz")
                 .font(.system(size: 64)).foregroundStyle(model.isOn ? Color.cyan : .secondary)

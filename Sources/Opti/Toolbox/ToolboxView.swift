@@ -11,6 +11,41 @@ final class ToolboxModel {
     let organizer = OrganizerModel()
     let keepAwake = KeepAwakeModel()
     let hidden = HiddenSettingsModel()
+    let recorder = RecorderModel()
+    let photos = PhotosSearchModel()
+    let formFill = FormFillModel()
+    let annotate = AnnotateModel()
+    var connected: [MCPConnect.App: Bool] = [:]
+    var connectMessage: String?
+    var showConnect = false
+
+    /// The MCP helper inside the installed app.
+    var helper: URL? {
+        let u = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/opti-mcp")
+        return FileManager.default.isExecutableFile(atPath: u.path) ? u : nil
+    }
+
+    func refreshConnections() {
+        Task {
+            let states = await Task.detached { Dictionary(uniqueKeysWithValues: MCPConnect.App.allCases.map { ($0, MCPConnect.isConnected($0)) }) }.value
+            connected = states
+        }
+    }
+
+    func toggleConnection(_ app: MCPConnect.App) {
+        guard let helper else { connectMessage = "Install Opti in your Applications folder first, then connect from there."; return }
+        do {
+            if connected[app] == true {
+                try MCPConnect.disconnect(app)
+                connectMessage = "Removed from \(app.rawValue)."
+            } else {
+                connectMessage = try MCPConnect.connect(app, helper: helper)
+            }
+        } catch {
+            connectMessage = error.localizedDescription
+        }
+        refreshConnections()
+    }
 
     var tools: [ToolSpec] {
         ToolCatalog.all.filter { t in
@@ -72,6 +107,14 @@ struct ToolboxView: View {
         case .organize: OrganizerView(model: model.organizer)
         case .keepAwake: KeepAwakeView(model: model.keepAwake)
         case .hiddenSettings: HiddenSettingsView(model: model.hidden)
+        case .launcher: LauncherSettingsView(model: AppModels.shared.launcherSettings)
+        case .captureText: CaptureTextView()
+        case .colorPicker: ColorPickerToolView()
+        case .recordScreen: RecordScreenView(model: model.recorder)
+        case .pixelTest: PixelTestView()
+        case .photos: PhotosSearchView(model: model.photos)
+        case .fillForm: FormFillView(model: model.formFill)
+        case .annotate: AnnotateView(model: model.annotate)
         }
     }
 
@@ -87,6 +130,7 @@ struct ToolboxView: View {
             .padding(.horizontal, 20).padding(.bottom, 12)
 
             ScrollView {
+                connectCard
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
                     ForEach(model.tools) { tool in
                         Button { model.openTool = tool.id } label: { ToolCard(tool: tool) }
@@ -99,6 +143,41 @@ struct ToolboxView: View {
                 }
             }
         }
+    }
+}
+
+extension ToolboxView {
+    var connectCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(Section.toolbox.tint)
+                Text("Use these tools from your AI apps").font(.headline)
+                Spacer()
+                Button(model.showConnect ? "Hide" : "Connect…") {
+                    model.showConnect.toggle()
+                    if model.showConnect { model.refreshConnections() }
+                }
+            }
+            if model.showConnect {
+                Text("Then ask Claude, ChatGPT or Cursor in plain words, like \"compress the video on my Desktop\". They run Opti's tools on this Mac through MCP. The tools only read, or make new files next to the originals; nothing is moved or deleted. Each app's settings file is backed up before it's changed.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+                    ForEach(MCPConnect.App.allCases) { app in
+                        let on = model.connected[app] == true
+                        Button { model.toggleConnection(app) } label: {
+                            Label(app.rawValue, systemImage: on ? "checkmark.circle.fill" : "plus.circle")
+                        }
+                        .tint(on ? .green : nil)
+                        .disabled(!app.installed && !on)
+                        .help(on ? "Connected. Click to remove." : app.installed ? "Add Opti to \(app.rawValue)" : "\(app.rawValue) isn't installed")
+                    }
+                }
+                if let m = model.connectMessage { Text(m).font(.callout).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.background.secondary))
+        .padding(.horizontal, 20).padding(.bottom, 10)
     }
 }
 

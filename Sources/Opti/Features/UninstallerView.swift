@@ -13,6 +13,14 @@ final class UninstallerModel {
     var mode: RemovalMode = .trash
     var outcome: RemovalOutcome?
     var warning: String?
+    var heldBatches: [Holding.Batch] = Holding.list()
+    var showHeld = false
+
+    func putBack(_ b: Holding.Batch) {
+        let n = Holding.putBack(b)
+        heldBatches = Holding.list()
+        warning = "Put back \(n) item\(n == 1 ? "" : "s") for \(b.label). If you reinstall the app, it will find its settings again."
+    }
 
     var filtered: [InstalledApp] {
         search.isEmpty ? apps : apps.filter { $0.name.localizedCaseInsensitiveContains(search) }
@@ -25,6 +33,8 @@ final class UninstallerModel {
         Task {
             apps = await Task.detached(priority: .userInitiated) { AppInventory.list() }.value
             loading = false
+            // Another screen may have picked an app while the list was loading.
+            if let c = chosen { select(c) }
         }
     }
 
@@ -63,7 +73,16 @@ final class UninstallerModel {
         if isRunning(app) { warning = "Quit \(app.name) first, then try again."; return }
         let items = removalItems
         Task {
-            let r = await Task.detached { Remover().remove(items, mode: mode) }.value
+            // The app and its caches and logs go to the Trash (or are deleted); its settings and data wait
+            // 30 days in Opti's holding area, where emptying the Trash can't reach them.
+            let held = items.filter { Holding.shouldHold($0.url) }
+            let rest = items.filter { !Holding.shouldHold($0.url) }
+            var r = await Task.detached { Remover().remove(rest, mode: mode) }.value
+            if !held.isEmpty, let batch = await Task.detached(operation: { Holding.hold(held.map(\.url), label: app.name) }).value {
+                r.removed += batch.items.map(\.original)
+                r.freedBytes += held.filter { batch.items.map(\.original).contains($0.url) }.reduce(0) { $0 + $1.size }
+                heldBatches = Holding.list()
+            }
             outcome = RemovalOutcome(r)
             if r.removed.contains(app.url) {
                 apps.removeAll { $0.id == app.id }
@@ -84,6 +103,26 @@ struct UninstallerView: View {
                 TextField("Search apps", text: $model.search).textFieldStyle(.roundedBorder).frame(width: 200)
             }
             if let o = model.outcome { ResultBanner(result: o) { model.outcome = nil }.padding(.bottom, 8) }
+            if !model.heldBatches.isEmpty {
+                DisclosureGroup(isExpanded: $model.showHeld) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(model.heldBatches) { b in
+                            HStack {
+                                Text(b.label).fontWeight(.medium)
+                                Text("removed \(b.date.relative) · \(b.size.bytesString) · kept until \(b.expires().formatted(date: .abbreviated, time: .omitted))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Put Back") { model.putBack(b) }
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
+                } label: {
+                    Label("Removed in the last 30 days (\(model.heldBatches.count))", systemImage: "clock.arrow.circlepath")
+                        .help("App settings and data wait here for 30 days, where emptying the Trash can't reach them.")
+                }
+                .padding(.horizontal, 20).padding(.bottom, 8)
+            }
             HSplitView {
                 appList.frame(minWidth: 300, maxWidth: 380)
                 detail.frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)

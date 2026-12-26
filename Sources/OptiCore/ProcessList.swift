@@ -8,6 +8,8 @@ public struct ProcessSample: Identifiable, Hashable, Sendable {
     public let memory: UInt64          // physical footprint
     public let cpu: Double             // fraction of one core since last sample
     public let isMine: Bool
+    public var path: String = ""
+    public var parent: pid_t = 0
 }
 
 /// Samples processes with libproc. Only processes owned by the current user expose full info.
@@ -50,11 +52,19 @@ public final class ProcessList: @unchecked Sendable {
                 cpu = Double(cpuTime - prev.time) / Double(now - prev.at)
             }
             nextCPU[pid] = (cpuTime, now)
-            out.append(ProcessSample(pid: pid, name: Self.name(of: pid), memory: usage.ri_phys_footprint,
-                                     cpu: cpu, isMine: isMine))
+            var sample = ProcessSample(pid: pid, name: Self.name(of: pid), memory: usage.ri_phys_footprint,
+                                     cpu: cpu, isMine: isMine)
+            sample.path = Self.path(of: pid)
+            sample.parent = isMine ? pid_t(bsd.pbi_ppid) : 0
+            out.append(sample)
         }
         lastCPU = nextCPU.mapValues { (time: $0.0, at: $0.1) }
         return out
+    }
+
+    static func path(of pid: pid_t) -> String {
+        var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        return proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 ? String(cString: buf) : ""
     }
 
     static func name(of pid: pid_t) -> String {

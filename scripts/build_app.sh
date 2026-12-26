@@ -11,6 +11,8 @@ BIN="$(swift build -c release --show-bin-path)/Opti"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Opti"
+# The helper AI apps start to use Opti's tools (MCP).
+cp "$(dirname "$BIN")/opti-mcp" "$APP/Contents/MacOS/opti-mcp"
 
 if [[ ! -f Resources/AppIcon.icns ]]; then
   ICONSET="$(mktemp -d)/AppIcon.iconset"
@@ -34,6 +36,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSPhotoLibraryUsageDescription</key><string>Opti searches your Photos library when you use Search Photos, and exports the ones you choose. Nothing leaves your Mac.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Opti records sound from the microphone only when you turn it on for a screen recording.</string>
   <key>NSAppleEventsUsageDescription</key><string>Opti asks Finder to empty the Trash when you choose Empty Trash, and System Events to list or remove apps that open at login.</string>
 </dict></plist>
 PLIST

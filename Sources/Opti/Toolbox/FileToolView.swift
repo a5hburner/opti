@@ -11,6 +11,7 @@ final class FileToolState {
         let outputs: [URL]
         let outputSize: Int64
         let error: String?
+        var report: String? = nil
     }
 
     let tool: ToolSpec
@@ -42,7 +43,7 @@ final class FileToolState {
     }
 
     func run(_ ft: FileTool) {
-        guard !inputs.isEmpty else { return }
+        guard !inputs.isEmpty || ft.noInput else { return }
         running = true
         outcomes = []
         let inputs = self.inputs
@@ -57,10 +58,20 @@ final class FileToolState {
                         try await work(url, vals)
                     })
                 }
+            case .report(let work):
+                for url in inputs {
+                    progress = "Reading \(url.lastPathComponent)…"
+                    do {
+                        let text = try await work(url, vals)
+                        outcomes.append(Outcome(input: url.lastPathComponent, inputSize: OutputNaming.fileSize(url), outputs: [], outputSize: 0, error: nil, report: text))
+                    } catch {
+                        outcomes.append(Outcome(input: url.lastPathComponent, inputSize: 0, outputs: [], outputSize: 0, error: error.localizedDescription))
+                    }
+                }
             case .all(let work):
-                progress = "Working on \(inputs.count) files…"
+                progress = inputs.isEmpty ? "Working…" : "Working on \(inputs.count) files…"
                 let total = inputs.reduce(Int64(0)) { $0 + OutputNaming.fileSize($1) }
-                outcomes.append(await Self.perform(name: "\(inputs.count) files", size: total) { try await work(inputs, vals) })
+                outcomes.append(await Self.perform(name: inputs.isEmpty ? tool.title : "\(inputs.count) files", size: total) { try await work(inputs, vals) })
             }
             running = false
             progress = ""
@@ -98,12 +109,12 @@ struct FileToolView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                dropZone
+                if !tool.noInput { dropZone }
                 if !state.inputs.isEmpty { inputList }
                 if !tool.options.isEmpty { optionsCard }
                 runBar
                 if !state.outcomes.isEmpty { results }
-                Text("Results are saved next to the originals with a new name. Your original files are never changed.")
+                Text(tool.noInput ? "Results are saved to your Desktop." : "Results are saved next to the originals with a new name. Your original files are never changed.")
                     .font(.caption).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
@@ -172,6 +183,12 @@ struct FileToolView: View {
                     }
                 case .toggle(let id, let label, _):
                     Toggle(label, isOn: Binding(get: { state.values[id] == "1" }, set: { state.values[id] = $0 ? "1" : "0" }))
+                case .text(let id, let label, let placeholder, let secure):
+                    HStack {
+                        Text(label).frame(width: 110, alignment: .leading)
+                        if secure { SecureField(placeholder, text: binding(id)).textFieldStyle(.roundedBorder) }
+                        else { TextField(placeholder, text: binding(id)).textFieldStyle(.roundedBorder) }
+                    }
                 }
             }
         }
@@ -202,7 +219,7 @@ struct FileToolView: View {
                     Text(state.inputs.count > 1 ? "Run on \(state.inputs.count) Files" : "Run").frame(minWidth: 110)
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(state.inputs.isEmpty)
+                .disabled(state.inputs.isEmpty && !tool.noInput)
             }
         }
     }
@@ -213,6 +230,13 @@ struct FileToolView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if let error = o.error {
                         Label("\(o.input): \(error)", systemImage: "xmark.circle.fill").foregroundStyle(.red)
+                    } else if let report = o.report {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(o.input).font(.headline)
+                            Text(report).font(.callout.monospaced()).textSelection(.enabled)
+                            Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(report, forType: .string) }
+                                .buttonStyle(.borderless)
+                        }
                     } else {
                         ForEach(o.outputs, id: \.self) { out in
                             HStack(spacing: 8) {

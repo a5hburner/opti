@@ -13,6 +13,7 @@ final class JunkModel {
     var mode: RemovalMode = .trash
     var outcome: RemovalOutcome?
     var progressText = ""
+    var unusedApps: [InstalledApp] = []
     var confirmEmptyTrash = false
 
     var deniedFolders: [URL] { results.flatMap(\.deniedFolders) }
@@ -33,6 +34,10 @@ final class JunkModel {
                 let r = await Task.detached(priority: .userInitiated) { JunkScanner.scan(cat) }.value
                 collected.append(r)
             }
+            progressText = "Looking for old screenshots and installers…"
+            collected += await Task.detached { JunkScanner.extras() }.value
+            progressText = "Checking which apps you haven't opened lately…"
+            unusedApps = await Task.detached { JunkScanner.unusedApps() }.value
             progressText = "Measuring Trash…"
             let trash = await Task.detached { JunkScanner.trashSize() }.value
             results = collected
@@ -110,6 +115,20 @@ struct JunkView: View {
                         Text("+ \(r.items.count - 300) more").font(.caption).foregroundStyle(.secondary).padding(.leading, 64)
                     }
                 }
+            }
+            if !model.unusedApps.isEmpty {
+                HStack(spacing: 12) {
+                    Image(systemName: "app.dashed").font(.title3).frame(width: 28).foregroundStyle(.secondary)
+                    VStack(alignment: .leading) {
+                        Text("Apps you haven't opened in 3 months").font(.headline)
+                        Text(model.unusedApps.prefix(4).map(\.name).joined(separator: ", ") + (model.unusedApps.count > 4 ? " and \(model.unusedApps.count - 4) more" : ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(model.unusedApps.reduce(Int64(0)) { $0 + $1.size }.bytesString).monospacedDigit()
+                    Button("Review in Uninstaller") { AppModels.shared.router.section = .uninstaller }
+                }
+                .padding(.vertical, 6)
             }
             if let t = model.trashSize {
                 HStack(spacing: 12) {

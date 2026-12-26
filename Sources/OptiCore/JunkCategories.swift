@@ -58,6 +58,10 @@ public struct JunkScanResult: Sendable {
     public let category: JunkCategory
     public var items: [ScannedItem]
     public var deniedFolders: [URL]
+
+    public init(category: JunkCategory, items: [ScannedItem], deniedFolders: [URL]) {
+        self.category = category; self.items = items; self.deniedFolders = deniedFolders
+    }
     public var total: Int64 { items.reduce(0) { $0 + $1.size } }
 }
 
@@ -75,6 +79,43 @@ public enum JunkScanner {
         }
         return JunkScanResult(category: category, items: items.sorted { $0.size > $1.size },
                               deniedFolders: denied)
+    }
+
+    /// Your own files that pile up: screenshots older than 30 days, installers older than 14 days. Never ticked for you.
+    public static func extras(home: URL = URL(fileURLWithPath: NSHomeDirectory())) -> [JunkScanResult] {
+        func item(_ u: URL) -> ScannedItem {
+            ScannedItem(url: u, size: FileScanner.size(of: u), isDirectory: false,
+                        modified: (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate)
+        }
+        var shotFolders: [FileFilter.Place] = [.desktop]
+        var shots = shotFolders.flatMap { FileFilter(place: $0, kind: .screenshot, olderThanDays: 30).resolve(home: home) }
+        // Wherever screenshots are set to be saved, if it's not the Desktop.
+        let loc = Shell.run("/usr/bin/defaults", ["read", "com.apple.screencapture", "location"]).output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !loc.isEmpty, !loc.contains("does not exist") {
+            let dir = URL(fileURLWithPath: (loc as NSString).expandingTildeInPath)
+            let cutoff = Date().addingTimeInterval(-30 * 86_400)
+            shots += ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+                .filter { FileFilter.isScreenshot($0) && ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantFuture) < cutoff }
+        }
+        shotFolders = []
+        let installers = FileFilter(place: .downloads, kind: .installer, olderThanDays: 14).resolve(home: home)
+        return [
+            JunkScanResult(category: JunkCategory(id: "old-screenshots", title: "Old Screenshots",
+                                                  detail: "Screenshots older than a month. Your own files: check before clearing.",
+                                                  symbol: "camera.viewfinder", folders: [], selectedByDefault: false),
+                           items: Array(Set(shots)).map(item).sorted { $0.size > $1.size }, deniedFolders: []),
+            JunkScanResult(category: JunkCategory(id: "old-installers", title: "Old Installers",
+                                                  detail: "Disk images and installers in Downloads over 2 weeks old. Not needed once the app is installed.",
+                                                  symbol: "shippingbox.and.arrow.backward", folders: [], selectedByDefault: false),
+                           items: installers.map(item).sorted { $0.size > $1.size }, deniedFolders: []),
+        ].filter { !$0.items.isEmpty }
+    }
+
+    /// Apps you haven't opened in `days` days (Apple's own apps left out).
+    public static func unusedApps(days: Int = 90, apps: [InstalledApp] = AppInventory.list()) -> [InstalledApp] {
+        let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
+        return apps.filter { !$0.isApple && ($0.lastUsed ?? .distantPast) < cutoff && $0.bundleID?.hasPrefix("com.apple.Safari.WebApp") != true }
+            .sorted { $0.size > $1.size }
     }
 
     /// Size of the user's Trash (may need Full Disk Access).

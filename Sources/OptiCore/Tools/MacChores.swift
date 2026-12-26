@@ -3,7 +3,10 @@ import IOKit.pwr_mgt
 
 /// Keeps the Mac (and optionally the display) awake using a power assertion, like `caffeinate`.
 public final class KeepAwake: @unchecked Sendable {
+    /// One shared instance, so the Toolbox and the agent see the same state.
+    public static let shared = KeepAwake()
     private var assertion: IOPMAssertionID = 0
+    private var generation = 0
     public private(set) var isOn = false
     public private(set) var until: Date?
 
@@ -17,6 +20,21 @@ public final class KeepAwake: @unchecked Sendable {
                                              "Opti Keep Awake" as CFString, &assertion) == kIOReturnSuccess
         isOn = ok
         self.until = ok ? until : nil
+        return ok
+    }
+
+    /// Starts, and stops by itself after `minutes` (nil: until stopped).
+    @discardableResult
+    public func start(keepDisplayOn: Bool, minutes: Int?) -> Bool {
+        let ok = start(keepDisplayOn: keepDisplayOn, until: minutes.map { Date().addingTimeInterval(Double($0) * 60) })
+        generation += 1
+        let mine = generation
+        if ok, let minutes {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(minutes * 60)) { [weak self] in
+                guard let self, self.generation == mine else { return }
+                self.stop()
+            }
+        }
         return ok
     }
 

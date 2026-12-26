@@ -145,7 +145,7 @@ public enum ImageTools {
         return ctx.makeImage()
     }
 
-    static func writePNG(_ image: CGImage, to url: URL) throws {
+    public static func writePNG(_ image: CGImage, to url: URL) throws {
         guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             throw ToolError.failed("Couldn't save \(url.lastPathComponent).")
         }
